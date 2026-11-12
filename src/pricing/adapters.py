@@ -8,8 +8,8 @@ Until a map is filled in, its adapter raises NotImplementedError with the exact 
 canonical fields still missing. Run `--sniff` first: it prints the real column names
 (and nothing else) so the map can be filled in from the printout.
 
-Raw file layout (files have not landed yet, 2026-08-11):
-    data/raw/fixr/*.csv|xlsx    per-ticket exports, ~150 events
+Raw file layout:
+    data/raw/fixr/*.csv         Fixr ORDER export (Throwbacks, landed 2026-11-11; see fixr.py)
     data/raw/other/*            TBC.xyz + Youni, ~15 events
     data/raw/costs/*.xlsx       two brand master finance workbooks, 5 years
 """
@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from pricing import fixr
 from pricing.normalize import parse_number, parse_uk_datetime, pii_columns, strip_pii
 
 # --------------------------------------------------------------------------------------
@@ -86,9 +87,9 @@ FEE_TREATMENT: dict[str, str] = {
 # Each map is {raw column name in the export: canonical field name}.
 # Fill from a `--sniff` run. Leave a canonical field out if the export genuinely lacks it.
 
-# TODO(real-data): fill from `uv run python -m pricing.ingest --sniff` once
-# data/raw/fixr/*.csv|xlsx exists. ~150 events, per-ticket rows.
-FIXR_COLUMN_MAP: dict[str, str] = {}
+# Fixr is NOT a column map. The export that exists is one row per ORDER with no ticket
+# type and no usable ticket count, so quantity and tier are inferred from order totals.
+# That lives in pricing/fixr.py (FIXR_COLUMNS is its map); adapt_fixr below calls it.
 
 # TODO(real-data): fill from a sniff of the TBC.xyz export in data/raw/other/. ~15 events
 # shared with Youni; check whether the two platforms need separate maps or one.
@@ -186,8 +187,16 @@ def _apply_map(
 
 
 def adapt_fixr(raw: pd.DataFrame) -> pd.DataFrame:
-    """Fixr per-ticket export -> canonical transactions columns."""
-    out = _apply_map(raw, FIXR_COLUMN_MAP, TRANSACTION_REQUIRED, "fixr")
+    """Fixr ORDER export -> canonical transactions columns, one row per order.
+
+    Quantity and tier are inferred from the order totals (pricing/fixr.py says how, and
+    `fixr.diagnostics` reports what the inference did). Buyer columns never get past the
+    first line of fixr.read_orders.
+    """
+    out = strip_pii(fixr.prepare(raw))
+    missing = [f for f in TRANSACTION_REQUIRED if f not in out.columns]
+    if missing:  # pragma: no cover - fixr.prepare always builds them
+        raise NotImplementedError(f"fixr: prepare() did not produce {missing}")
     out["platform"] = "fixr"
     return out
 

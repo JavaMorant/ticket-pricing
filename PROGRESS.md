@@ -1,11 +1,11 @@
 # PROGRESS — ticket-pricing
 
-**Last updated:** 2026-08-18 (prereg-guard tests repaired — suite green at 412; see the
-2026-08-18 entry at the end. Previously 2026-08-12: adversarial review of Phases 1–6 applied
-in full — findings 1–8, then 9–24 in a second pass. 24 of 24 fixed)
-**Phase:** 1–6 DONE on synthetic data + REVIEWED. Phase 0/0.5 done, **no data ingested**
+**Last updated:** 2026-11-12 (Fixr adapter written for the real Throwbacks ORDER export —
+quantity and tier are inferred; suite green at 429; see the 2026-11-12 entry at the end.
+Previously 2026-08-18: prereg-guard tests repaired, suite green at 412)
+**Phase:** 1–6 DONE on synthetic data + REVIEWED. Fixr adapter DONE. **No data ingested
+into the repo** — costs side (capacity, fees, "did it run") still owed
 **Branch:** `main`, public at github.com/JavaMorant/ticket-pricing
-
 ---
 
 ## Status in one line
@@ -669,3 +669,45 @@ the failure mode this entry just repaired. Also note: any external claim quoting
 should carry the caveat that ~8 of them pin the absence of data and will change when it
 arrives. (A stray `.DS_Store` in `data/raw/*` also trips the strict empty-dir assertion —
 that strictness is intentional; the assertion message names the offending file.)
+
+---
+
+## Fixr adapter for the real export (2026-11-12)
+
+The Throwbacks Fixr export landed (2026-11-11), and it is not the per-ticket file SPEC §3.1
+assumed. It is **one row per ORDER**: no ticket-type column (`Pass Name` is empty), and
+`No of items` is 0 or 1 on every row but one, so it is not a ticket count. A column map
+cannot produce `tier_name` or `quantity` from it, so Fixr now has its own module,
+`src/pricing/fixr.py`, and `adapters.adapt_fixr` calls it. The rules are in the module
+docstring; in short:
+
+1. **PII.** The export is cut to eight named columns on the first line of `read_orders`;
+   the name and email columns are never renamed, carried or written.
+2. **Quantity** from exact multiples of a more common single-ticket total within the event
+   (Fixr's fee scales per ticket, so 2 tickets = exactly 2 x the single total). Known
+   failure mode: a genuine tier at exactly k x another price, bought no more often.
+3. **Tier** = price level with >= 3 non-promo orders, numbered "Release n" by first sale.
+   Promo orders at a release price join it; at other prices they are "Promo". Tiny levels
+   and package-priced orders are "Unclassified"; zero totals are "Comp".
+4. **Event key** = London start date + Fixr name (names repeat across nights). Separate
+   Friends & Family Fixr events fold into the main night as tier "Friends & Family".
+5. `Disputed` orders dropped; `Refundedpartially` kept (the sale happened — whether the
+   night ran is the costs side's `cancelled`, not the adapter's call).
+
+**What did NOT change.** `FEE_TREATMENT["fixr"]` stays UNKNOWN. With only an order total
+there is no fee column, so buyer prices are identical either way; what it decides is
+whether `price_paid` may be read as face value (phase 5 promoter revenue).
+
+**First data contact happened outside the repo.** The adapter was dry-run on the real file
+from a scratch directory; nothing was placed under `data/raw/`, so the deliberate tripwire
+tests (2026-08-18 entry) are still green and still meaningful. When the export is copied
+to `data/raw/fixr/` for the first real ingest they fail by design — rewrite them then, by
+hand, after re-reading `preregistration.md`.
+
+**Still owed before `--real`:** the costs side. A one-row-per-night sheet (venue,
+capacity, ran / cancelled / sold elsewhere, artist fees) is being filled by hand; then
+`COSTS_COLUMN_MAP` / `adapt_costs` must build the same `event_key`.
+
+Tests: +17 in `tests/test_fixr.py` (synthetic, FAKE names only); `test_adapters` and
+`test_validate` no longer use Fixr as their example of an unmapped adapter. **429 passed**,
+ruff clean.

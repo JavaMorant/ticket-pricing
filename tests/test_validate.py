@@ -206,10 +206,11 @@ def test_ingest_sniff_mode_runs_on_empty_raw_dir(tmp_path, capsys):
 
 
 def test_ingest_full_run_stops_until_adapters_are_mapped(tmp_path, capsys):
-    """The real exports have not landed; a full run must fail loudly, not silently."""
-    (tmp_path / "fixr").mkdir()
+    """An export whose adapter is not mapped yet must stop the run loudly, not silently.
+    (Fixr is mapped now, so this uses a TBC.xyz file; test_fixr covers a bad Fixr file.)"""
+    (tmp_path / "other").mkdir()
     pd.DataFrame({"Order Ref": ["FAKE-ORD-001"]}).to_csv(
-        tmp_path / "fixr" / "export.csv", index=False
+        tmp_path / "other" / "tbc_export.csv", index=False
     )
     assert ingest.main(["--raw-dir", str(tmp_path), "--out-dir", str(tmp_path / "out")]) == 1
     assert "COLUMN_MAP is empty" in capsys.readouterr().err

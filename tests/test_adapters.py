@@ -9,10 +9,10 @@ from pricing import adapters
 
 
 def test_unmapped_adapters_raise_loudly():
-    """Until the real exports are mapped, every adapter must refuse to guess."""
+    """Until the real exports are mapped, every adapter must refuse to guess. Fixr is
+    mapped (pricing/fixr.py); tests/test_fixr.py covers it refusing a wrong-shaped file."""
     raw = pd.DataFrame({"whatever": [1]})
     for adapt in (
-        adapters.adapt_fixr,
         adapters.adapt_tbc,
         adapters.adapt_youni,
         adapters.adapt_costs,
